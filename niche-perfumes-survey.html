@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Niche Perfume Finder</title>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://alcdn.msauth.net/browser/2.38.3/js/msal-browser.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: Georgia, serif;
+      background: #0d0d0d;
+      color: #e8e0d5;
+      line-height: 1.7;
+      min-height: 100vh;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+    @keyframes scaleIn {
+      from { opacity: 0; transform: scale(0.96); }
+      to   { opacity: 1; transform: scale(1); }
+    }
+
+    .fade-up   { animation: fadeUp   0.4s ease forwards; }
+    .fade-in   { animation: fadeIn   0.5s ease forwards; }
+    .scale-in  { animation: scaleIn  0.45s ease forwards; }
+
+    /* Option button hover */
+    .option-btn { transition: border-color 0.2s, background 0.2s; }
+    .option-btn:hover:not(:disabled) { border-color: #555 !important; }
+    .option-btn:disabled { cursor: default; }
+
+    /* Retake / Back hover */
+    .ghost-btn:hover { border-color: #666 !important; color: #999 !important; }
+
+    /* Microsoft button hover */
+    .ms-btn:hover:not(:disabled) { border-color: #555 !important; color: #e8e0d5 !important; }
+
+    /* Start button hover */
+    .start-btn:hover { background: #d4b87a !important; }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    @keyframes checkDraw {
+      from { stroke-dashoffset: 50; }
+      to   { stroke-dashoffset: 0; }
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20%       { transform: translateX(-8px); }
+      40%       { transform: translateX(8px); }
+      60%       { transform: translateX(-5px); }
+      80%       { transform: translateX(5px); }
+    }
+
+    .login-input:focus { border-color: #c9a96e !important; outline: none; }
+
+    @media (max-width: 560px) {
+      .options-grid { grid-template-columns: 1fr !important; }
+      .runners-grid { grid-template-columns: 1fr !important; }
+      .intro-headline { font-size: 2rem !important; }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState } = React;
+
+    /* ── DATA ─────────────────────────────────────────────────────────── */
+
+    const QUESTIONS = [
+      {
+        id: 'lifestyle',
+        question: 'What best describes your daily life?',
+        options: [
+          { label: 'City professional',    detail: 'Office, meetings, structured days',     scores: { aventus: 3, reflection: 3, enigma: 2 } },
+          { label: 'Outdoor enthusiast',   detail: 'Fresh air, nature, an active routine',  scores: { aventus: 2, layton: 2, reflection: 1 } },
+          { label: 'Night owl & socialite',detail: 'Bars, events, late nights out',          scores: { jazz: 2, naxos: 2, enigma: 3 } },
+          { label: 'Homebody',             detail: 'Cozy, intimate, low-key living',         scores: { jazz: 3, naxos: 2, layton: 2 } },
+        ],
+      },
+      {
+        id: 'style',
+        question: 'How would you describe your personal style?',
+        options: [
+          { label: 'Sharp & tailored',   detail: 'Suits, precision, always polished',    scores: { reflection: 3, aventus: 2, enigma: 2 } },
+          { label: 'Casual & effortless',detail: 'Relaxed fits, easy confidence',        scores: { layton: 3, jazz: 2, naxos: 1 } },
+          { label: 'Bold & daring',      detail: 'Statement pieces, unapologetic',       scores: { enigma: 3, aventus: 2, naxos: 2 } },
+          { label: 'Classic & timeless', detail: 'Enduring taste, never trendy',         scores: { reflection: 2, jazz: 2, naxos: 3 } },
+        ],
+      },
+      {
+        id: 'scent',
+        question: 'Which scent profile appeals to you most?',
+        options: [
+          { label: 'Fresh & citrusy',detail: 'Light, clean, invigorating',        scores: { aventus: 3, reflection: 2, layton: 2 } },
+          { label: 'Warm & sweet',   detail: 'Vanilla, honey, gourmand warmth',   scores: { jazz: 2, naxos: 3, layton: 2 } },
+          { label: 'Smoky & woody',  detail: 'Birch, vetiver, earthy depth',      scores: { jazz: 3, enigma: 2, aventus: 2 } },
+          { label: 'Rich & spiced',  detail: 'Oud, leather, dark spices',         scores: { enigma: 3, naxos: 2, reflection: 1 } },
+        ],
+      },
+      {
+        id: 'occasion',
+        question: 'When do you most often reach for a fragrance?',
+        options: [
+          { label: 'Morning & work',        detail: 'Daily ritual, professional settings',  scores: { aventus: 3, reflection: 3, layton: 2 } },
+          { label: 'Evenings & nights',     detail: 'Dinner, bars, social events',          scores: { jazz: 3, enigma: 3, naxos: 2 } },
+          { label: 'All day, every day',    detail: 'One signature scent for life',          scores: { layton: 3, aventus: 2, naxos: 1 } },
+          { label: 'Special occasions only',detail: 'Reserved for memorable moments',        scores: { reflection: 3, enigma: 2, naxos: 2 } },
+        ],
+      },
+      {
+        id: 'impression',
+        question: 'What impression do you want to leave behind?',
+        options: [
+          { label: 'Powerful & confident',    detail: 'Commanding presence, unforgettable', scores: { aventus: 3, enigma: 2, reflection: 2 } },
+          { label: 'Intriguing & mysterious', detail: 'Draw people in, hard to read',       scores: { jazz: 3, enigma: 3, naxos: 1 } },
+          { label: 'Warm & approachable',     detail: 'Comforting, open, genuine',          scores: { naxos: 3, jazz: 2, layton: 2 } },
+          { label: 'Refined & sophisticated', detail: 'Quiet luxury, taste over flash',     scores: { reflection: 3, aventus: 2, layton: 1 } },
+        ],
+      },
+      {
+        id: 'setting',
+        question: 'Which setting resonates with you most?',
+        options: [
+          { label: 'Rooftop bar at sunset',    detail: 'City skyline, cocktails, energy',    scores: { aventus: 2, layton: 2, naxos: 1 } },
+          { label: 'Candlelit jazz lounge',    detail: 'Low light, live music, intimacy',    scores: { jazz: 3, naxos: 2, enigma: 1 } },
+          { label: 'Formal gala or opera',     detail: 'Elegance, occasion, grandeur',       scores: { reflection: 3, enigma: 2, aventus: 1 } },
+          { label: 'Leather chair by a fire',  detail: 'Solitude, warmth, slow evenings',   scores: { enigma: 3, jazz: 2, naxos: 2 } },
+        ],
+      },
+    ];
+
+    const MAX_SCORE = QUESTIONS.length * 3; // 18
+
+    /* ── MICROSOFT AUTH ─────────────────────────────────────────────────
+       To enable "Sign in with Microsoft":
+       1. Go to https://portal.azure.com → Azure Active Directory → App registrations → New registration
+       2. Name it anything (e.g. "Niche Perfumes")
+       3. Under "Supported account types" choose: Accounts in any organizational directory and personal Microsoft accounts
+       4. Under "Redirect URI" select "Single-page application (SPA)" and enter the full path to this file,
+          e.g.  file:///C:/Users/fraasch/niche-perfumes-survey.html
+          (or http://localhost:PORT if you serve it locally)
+       5. Click Register, then copy the "Application (client) ID" and paste it below.
+    ─────────────────────────────────────────────────────────────────── */
+    const MS_CLIENT_ID = 'YOUR_CLIENT_ID_HERE'; // ← paste your Azure client ID here
+
+    let msalInstance = null;
+    try {
+      if (MS_CLIENT_ID !== 'YOUR_CLIENT_ID_HERE') {
+        msalInstance = new msal.PublicClientApplication({
+          auth: {
+            clientId: MS_CLIENT_ID,
+            authority: 'https://login.microsoftonline.com/common',
+            redirectUri: window.location.href.split('#')[0].split('?')[0],
+          },
+          cache: { cacheLocation: 'sessionStorage' },
+        });
+      }
+    } catch (e) {
+      console.warn('MSAL initialisation failed:', e);
+    }
+
+    const FRAGRANCES = {
+      aventus:    { house: 'Creed',             name: 'Aventus',              tagline: 'The Conqueror',      notes: ['Pineapple','Birch','Musk','Oakmoss'],      description: 'A fruity-woody chypre inspired by Napoleon Bonaparte. Bold and confident with a smoky birch drydown that lingers for hours. The fragrance of ambition.',              profile: 'Fresh · Woody · Confident', season: 'Spring · Summer · Fall', traits: ['Ambitious','Decisive','Commanding'], price: 495,  size: '50 ml' },
+      jazz:       { house: 'Maison Margiela',   name: 'Replica — Jazz Club',  tagline: 'The Night-Dweller', notes: ['Tobacco','Rum','Vanilla','Vetiver'],       description: 'Warm, smoky, and intimate — like a dimly lit jazz bar at midnight. Rum and vanilla give it a sweet, inviting depth that pulls people closer.',               profile: 'Smoky · Sweet · Mysterious', season: 'Fall · Winter',          traits: ['Enigmatic','Creative','Nocturnal'],   price: 195,  size: '100 ml' },
+      reflection: { house: 'Amouage',           name: 'Reflection Man',       tagline: 'The Refined One',   notes: ['Neroli','Rosemary','Sandalwood','Iris'],   description: 'A crisp, elegant floral-woody scent. Clean and refined with extraordinary projection — a fragrance that signals effortless taste before you speak.',     profile: 'Fresh · Floral · Elegant',  season: 'Spring · Summer',        traits: ['Meticulous','Sophisticated','Graceful'], price: 410, size: '50 ml' },
+      naxos:      { house: 'Xerjoff',           name: 'Naxos',                tagline: 'The Romantic',      notes: ['Lavender','Tobacco','Honey','Vanilla'],    description: 'Inspired by the Greek island of Naxos. A sweet, boozy lavender-tobacco that wraps around you like a warm evening — rich, luxurious, and deeply human.',  profile: 'Sweet · Warm · Romantic',   season: 'Fall · Winter',          traits: ['Warm-hearted','Sensual','Inviting'],  price: 395,  size: '50 ml' },
+      layton:     { house: 'Parfums de Marly',  name: 'Layton',               tagline: 'The Everyday Icon', notes: ['Apple','Cardamom','Jasmine','Vanilla'],    description: 'The crowd-pleaser of the niche world. Spiced apple blooms into a smooth, creamy vanilla-wood base — versatile enough for any moment, distinctive enough to own.', profile: 'Spiced · Sweet · Versatile', season: 'All Seasons',           traits: ['Adaptable','Approachable','Reliable'], price: 295, size: '125 ml' },
+      enigma:     { house: 'Roja Parfums',      name: 'Enigma',               tagline: 'The Dark Horse',    notes: ['Bergamot','Leather','Amber','Oud'],        description: "Roja Dove's masterwork — a bold, assertive oriental leather of extraordinary complexity. Uncompromising, powerful, and impossible to ignore.",              profile: 'Dark · Leather · Powerful', season: 'Fall · Winter',          traits: ['Intense','Dominant','Unforgettable'], price: 555,  size: '50 ml' },
+    };
+
+    /* ── INTRO ─────────────────────────────────────────────────────────── */
+
+    function Intro({ onStart }) {
+      return (
+        <div className="fade-up" style={{ maxWidth: 560, margin: '80px auto', padding: '0 24px', textAlign: 'center', opacity: 0 }}>
+          <p style={{ fontSize: '0.7rem', letterSpacing: '0.35em', textTransform: 'uppercase', color: '#c9a96e', marginBottom: 20 }}>Scent Finder</p>
+          <h1 className="intro-headline" style={{ fontSize: '3rem', fontWeight: 'normal', color: '#e8e0d5', lineHeight: 1.2, marginBottom: 24 }}>
+            Find your<br /><em style={{ color: '#c9a96e' }}>signature scent.</em>
+          </h1>
+          <p style={{ fontSize: '1rem', color: '#777', lineHeight: 1.8, maxWidth: 400, margin: '0 auto 32px' }}>
+            Answer six questions about your lifestyle, personality, and preferences.
+            We will match you with the niche fragrance that speaks to who you are.
+          </p>
+          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 10, marginBottom: 48 }}>
+            {['6 questions', '·', 'Under 2 minutes', '·', '6 curated fragrances'].map((t, i) => (
+              <span key={i} style={{ fontSize: '0.72rem', color: i % 2 === 0 ? '#444' : '#2a2a2a', letterSpacing: '0.1em' }}>{t}</span>
+            ))}
+          </div>
+          <button className="start-btn" onClick={onStart} style={{ backgroundColor: '#c9a96e', border: 'none', color: '#0d0d0d', padding: '16px 40px', borderRadius: 2, cursor: 'pointer', fontSize: '0.72rem', letterSpacing: '0.25em', textTransform: 'uppercase', fontFamily: 'Georgia, serif', fontWeight: 'bold' }}>
+            Begin the Survey
+          </button>
+        </div>
+      );
+    }
+
+    /* ── SURVEY ─────────────────────────────────────────────────────────── */
+
+    function Survey({ onComplete }) {
+      const [step, setStep]       = useState(0);
+      const [answers, setAnswers] = useState({});
+      const [selected, setSelected] = useState(null);
+      const [animKey, setAnimKey] = useState(0);
+
+      const question = QUESTIONS[step];
+      const isLast   = step === QUESTIONS.length - 1;
+      const progress = (step / QUESTIONS.length) * 100;
+
+      function handleSelect(opt) {
+        setSelected(opt);
+        setTimeout(() => {
+          const next = { ...answers, [question.id]: opt };
+          setAnswers(next);
+          if (isLast) {
+            const scores = {};
+            Object.values(next).forEach(o => {
+              Object.entries(o.scores).forEach(([f, pts]) => { scores[f] = (scores[f] || 0) + pts; });
+            });
+            onComplete(scores);
+          } else {
+            setStep(s => s + 1);
+            setSelected(null);
+            setAnimKey(k => k + 1);
+          }
+        }, 280);
+      }
+
+      function handleBack() {
+        if (step === 0) return;
+        setStep(s => s - 1);
+        setSelected(null);
+        setAnimKey(k => k + 1);
+      }
+
+      return (
+        <div style={{ maxWidth: 680, margin: '0 auto', padding: '48px 24px 80px' }}>
+          {/* Progress */}
+          <div style={{ height: 2, background: '#222', borderRadius: 2, marginBottom: 32, overflow: 'hidden' }}>
+            <div style={{ height: '100%', background: '#c9a96e', width: `${progress}%`, transition: 'width 0.4s ease', borderRadius: 2 }} />
+          </div>
+
+          {/* Meta row */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 40 }}>
+            <span style={{ fontSize: '0.72rem', letterSpacing: '0.25em', textTransform: 'uppercase', color: '#555' }}>
+              {step + 1} / {QUESTIONS.length}
+            </span>
+            {step > 0 && (
+              <button className="ghost-btn" onClick={handleBack} style={{ background: 'none', border: 'none', color: '#555', cursor: 'pointer', fontSize: '0.75rem', letterSpacing: '0.2em', textTransform: 'uppercase', fontFamily: 'Georgia, serif' }}>
+                Back
+              </button>
+            )}
+          </div>
+
+          {/* Question + options */}
+          <div key={animKey} className="fade-up" style={{ opacity: 0 }}>
+            <p style={{ fontSize: '1.5rem', color: '#e8e0d5', lineHeight: 1.4, marginBottom: 36, fontWeight: 'normal' }}>
+              {question.question}
+            </p>
+            <div className="options-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+              {question.options.map(opt => {
+                const isChosen = selected?.label === opt.label;
+                return (
+                  <button
+                    key={opt.label}
+                    className="option-btn"
+                    onClick={() => handleSelect(opt)}
+                    disabled={!!selected}
+                    style={{
+                      display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6,
+                      padding: '22px 20px', background: isChosen ? '#1a1610' : '#111',
+                      border: `1px solid ${isChosen ? '#c9a96e' : '#222'}`,
+                      borderRadius: 4, cursor: 'pointer', textAlign: 'left', fontFamily: 'Georgia, serif',
+                    }}
+                  >
+                    <span style={{ fontSize: '0.95rem', color: '#e8e0d5' }}>{opt.label}</span>
+                    <span style={{ fontSize: '0.78rem', color: '#555' }}>{opt.detail}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    /* ── PAYMENT MODAL ──────────────────────────────────────────────────── */
+
+    function PaymentModal({ fragrance, onClose }) {
+      const [cardNumber, setCardNumber] = useState('');
+      const [expiry, setExpiry]         = useState('');
+      const [cvc, setCvc]               = useState('');
+      const [name, setName]             = useState('');
+      const [phase, setPhase]           = useState('form'); // 'form' | 'processing' | 'success'
+      const [errors, setErrors]         = useState({});
+
+      const cardType = (() => {
+        const n = cardNumber.replace(/\s/g, '');
+        if (/^4/.test(n))        return 'VISA';
+        if (/^5[1-5]/.test(n))   return 'MC';
+        if (/^3[47]/.test(n))    return 'AMEX';
+        return null;
+      })();
+
+      function fmtCard(v)   { return v.replace(/\D/g,'').slice(0,16).replace(/(.{4})/g,'$1 ').trim(); }
+      function fmtExpiry(v) { const d = v.replace(/\D/g,'').slice(0,4); return d.length > 2 ? d.slice(0,2)+' / '+d.slice(2) : d; }
+      function fmtCvc(v)    { return v.replace(/\D/g,'').slice(0,4); }
+
+      function validate() {
+        const e = {};
+        if (cardNumber.replace(/\s/g,'').length < 16) e.card   = 'Enter a valid 16-digit card number.';
+        if (expiry.length < 7)                        e.expiry = 'Enter a valid expiry date.';
+        if (cvc.length < 3)                           e.cvc    = 'Enter your 3-digit security code.';
+        if (!name.trim())                             e.name   = 'Enter the name on your card.';
+        return e;
+      }
+
+      function handlePay(e) {
+        e.preventDefault();
+        const errs = validate();
+        if (Object.keys(errs).length) { setErrors(errs); return; }
+        setPhase('processing');
+        setTimeout(() => setPhase('success'), 2200);
+      }
+
+      const inputS = (err) => ({
+        width: '100%', background: '#0d0d0d', border: `1px solid ${err ? '#8b2a2a' : '#2a2a2a'}`,
+        borderRadius: 2, padding: '11px 14px', color: '#e8e0d5', fontSize: '0.95rem',
+        fontFamily: 'Georgia, serif', outline: 'none', letterSpacing: '0.05em',
+      });
+      const labelS = { display: 'block', fontSize: '0.65rem', letterSpacing: '0.22em', textTransform: 'uppercase', color: '#555', marginBottom: 7 };
+      const errS   = { fontSize: '0.72rem', color: '#c0392b', marginTop: 5 };
+
+      return (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.88)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}
+             onClick={e => { if (e.target === e.currentTarget && phase !== 'processing') onClose(); }}>
+          <div style={{ width: '100%', maxWidth: 440, background: '#111', border: '1px solid #222', borderRadius: 4, overflow: 'hidden' }} className="scale-in">
+
+            {/* Modal header */}
+            <div style={{ padding: '24px 28px 20px', borderBottom: '1px solid #1a1a1a', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <p style={{ fontSize: '0.62rem', letterSpacing: '0.25em', textTransform: 'uppercase', color: '#c9a96e', marginBottom: 4 }}>{fragrance.house}</p>
+                <p style={{ fontSize: '1.05rem', color: '#e8e0d5' }}>{fragrance.name} <span style={{ color: '#444', fontSize: '0.8rem' }}>· {fragrance.size}</span></p>
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                <p style={{ fontSize: '1.4rem', color: '#e8e0d5' }}>${fragrance.price}</p>
+                {phase === 'form' && (
+                  <button onClick={onClose} style={{ background: 'none', border: 'none', color: '#444', cursor: 'pointer', fontSize: '0.7rem', letterSpacing: '0.1em', fontFamily: 'Georgia, serif' }}>✕ close</button>
+                )}
+              </div>
+            </div>
+
+            {/* Demo banner */}
+            <div style={{ background: '#1a1a0a', borderBottom: '1px solid #2a2a00', padding: '8px 28px', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#c9a96e', flexShrink: 0, display: 'inline-block' }} />
+              <p style={{ fontSize: '0.68rem', color: '#776633', letterSpacing: '0.08em' }}>Demo mode — no real payment will be processed</p>
+            </div>
+
+            {/* Form */}
+            {phase === 'form' && (
+              <form onSubmit={handlePay} style={{ padding: 28 }}>
+                {/* Card number */}
+                <div style={{ marginBottom: 18 }}>
+                  <label style={labelS}>Card Number</label>
+                  <div style={{ position: 'relative' }}>
+                    <input className="login-input" value={cardNumber} onChange={e => { setCardNumber(fmtCard(e.target.value)); setErrors(er => ({...er, card: null})); }}
+                           placeholder="1234 5678 9012 3456" style={inputS(errors.card)} />
+                    {cardType && (
+                      <span style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', fontSize: '0.65rem', letterSpacing: '0.1em', color: '#c9a96e', fontWeight: 'bold' }}>{cardType}</span>
+                    )}
+                  </div>
+                  {errors.card && <p style={errS}>{errors.card}</p>}
+                </div>
+
+                {/* Expiry + CVC */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 18 }}>
+                  <div>
+                    <label style={labelS}>Expiry</label>
+                    <input className="login-input" value={expiry} onChange={e => { setExpiry(fmtExpiry(e.target.value)); setErrors(er => ({...er, expiry: null})); }}
+                           placeholder="MM / YY" style={inputS(errors.expiry)} />
+                    {errors.expiry && <p style={errS}>{errors.expiry}</p>}
+                  </div>
+                  <div>
+                    <label style={labelS}>Security Code</label>
+                    <input className="login-input" value={cvc} onChange={e => { setCvc(fmtCvc(e.target.value)); setErrors(er => ({...er, cvc: null})); }}
+                           placeholder="CVC" style={inputS(errors.cvc)} type="password" />
+                    {errors.cvc && <p style={errS}>{errors.cvc}</p>}
+                  </div>
+                </div>
+
+                {/* Name */}
+                <div style={{ marginBottom: 28 }}>
+                  <label style={labelS}>Name on Card</label>
+                  <input className="login-input" value={name} onChange={e => { setName(e.target.value); setErrors(er => ({...er, name: null})); }}
+                         placeholder="Felix Raasch" style={inputS(errors.name)} />
+                  {errors.name && <p style={errS}>{errors.name}</p>}
+                </div>
+
+                {/* Payment methods row */}
+                <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
+                  {['VISA','Mastercard','Amex','Apple Pay','Google Pay'].map(m => (
+                    <span key={m} style={{ fontSize: '0.6rem', letterSpacing: '0.1em', textTransform: 'uppercase', color: '#444', border: '1px solid #1e1e1e', borderRadius: 2, padding: '3px 8px' }}>{m}</span>
+                  ))}
+                </div>
+
+                <button type="submit" className="start-btn" style={{ width: '100%', backgroundColor: '#c9a96e', border: 'none', color: '#0d0d0d', padding: '14px', borderRadius: 2, cursor: 'pointer', fontSize: '0.72rem', letterSpacing: '0.25em', textTransform: 'uppercase', fontFamily: 'Georgia, serif', fontWeight: 'bold' }}>
+                  Pay ${fragrance.price}
+                </button>
+
+                <p style={{ textAlign: 'center', fontSize: '0.65rem', color: '#333', marginTop: 14, letterSpacing: '0.08em' }}>
+                  Secured by Stripe · 256-bit encryption
+                </p>
+              </form>
+            )}
+
+            {/* Processing */}
+            {phase === 'processing' && (
+              <div style={{ padding: '64px 28px', textAlign: 'center' }}>
+                <div style={{ width: 40, height: 40, border: '2px solid #222', borderTop: '2px solid #c9a96e', borderRadius: '50%', margin: '0 auto 24px', animation: 'spin 0.8s linear infinite' }} />
+                <p style={{ color: '#666', fontSize: '0.85rem', letterSpacing: '0.1em' }}>Processing payment…</p>
+              </div>
+            )}
+
+            {/* Success */}
+            {phase === 'success' && (
+              <div style={{ padding: '56px 28px', textAlign: 'center' }} className="fade-in">
+                <svg width="52" height="52" viewBox="0 0 52 52" style={{ marginBottom: 20, opacity: 0, animation: 'fadeIn 0.4s ease 0.1s forwards' }}>
+                  <circle cx="26" cy="26" r="24" fill="none" stroke="#c9a96e" strokeWidth="2"/>
+                  <polyline points="14,26 22,34 38,18" fill="none" stroke="#c9a96e" strokeWidth="2.5"
+                            strokeLinecap="round" strokeLinejoin="round"
+                            strokeDasharray="50" strokeDashoffset="50"
+                            style={{ animation: 'checkDraw 0.5s ease 0.4s forwards' }}/>
+                </svg>
+                <p style={{ fontSize: '1.1rem', color: '#e8e0d5', marginBottom: 8, fontWeight: 'normal' }}>Order confirmed</p>
+                <p style={{ fontSize: '0.82rem', color: '#555', marginBottom: 4 }}>{fragrance.name} · {fragrance.size}</p>
+                <p style={{ fontSize: '0.82rem', color: '#555', marginBottom: 32 }}>${fragrance.price} · Demo transaction</p>
+                <button onClick={onClose} className="ghost-btn" style={{ background: 'none', border: '1px solid #333', color: '#666', padding: '10px 28px', borderRadius: 2, cursor: 'pointer', fontSize: '0.7rem', letterSpacing: '0.2em', textTransform: 'uppercase', fontFamily: 'Georgia, serif' }}>
+                  Done
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    /* ── RESULT ─────────────────────────────────────────────────────────── */
+
+    function Result({ scores, onRetake }) {
+      const [showModal, setShowModal] = useState(false);
+
+      const ranked = Object.entries(scores)
+        .sort(([, a], [, b]) => b - a)
+        .map(([id, score]) => ({ id, score, f: FRAGRANCES[id] }));
+
+      const winner  = ranked[0];
+      const runners = ranked.slice(1, 3);
+      const pct     = Math.round((winner.score / MAX_SCORE) * 100);
+
+      return (
+        <>
+        {showModal && <PaymentModal fragrance={winner.f} onClose={() => setShowModal(false)} />}
+        <div className="fade-in" style={{ maxWidth: 680, margin: '0 auto', padding: '64px 24px 80px', opacity: 0 }}>
+          {/* Header */}
+          <div style={{ textAlign: 'center', marginBottom: 48 }}>
+            <p style={{ fontSize: '0.7rem', letterSpacing: '0.35em', textTransform: 'uppercase', color: '#c9a96e', marginBottom: 12 }}>Your Scent Profile</p>
+            <h1 style={{ fontSize: '2.2rem', fontWeight: 'normal', color: '#e8e0d5', letterSpacing: '0.05em' }}>We found your match.</h1>
+          </div>
+
+          {/* Winner card */}
+          <div className="scale-in" style={{ background: '#111', border: '1px solid #2a2a2a', borderRadius: 4, padding: '36px 32px', marginBottom: 40, opacity: 0 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
+              <div>
+                <p style={{ fontSize: '0.7rem', letterSpacing: '0.25em', textTransform: 'uppercase', color: '#c9a96e', marginBottom: 6 }}>{winner.f.house}</p>
+                <h2 style={{ fontSize: '1.7rem', fontWeight: 'normal', color: '#e8e0d5', marginBottom: 4 }}>{winner.f.name}</h2>
+                <p style={{ fontSize: '0.82rem', color: '#555', fontStyle: 'italic' }}>{winner.f.tagline}</p>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', background: '#1a1610', border: '1px solid #3a2e1a', borderRadius: 4, padding: '12px 18px', flexShrink: 0 }}>
+                <span style={{ fontSize: '1.5rem', color: '#c9a96e', lineHeight: 1 }}>{pct}%</span>
+                <span style={{ fontSize: '0.65rem', letterSpacing: '0.2em', textTransform: 'uppercase', color: '#6a5a3a', marginTop: 4 }}>match</span>
+              </div>
+            </div>
+
+            <p style={{ fontSize: '0.78rem', letterSpacing: '0.15em', color: '#666', textTransform: 'uppercase', marginBottom: 18 }}>{winner.f.profile}</p>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 20 }}>
+              {winner.f.notes.map(n => (
+                <span key={n} style={{ fontSize: '0.7rem', letterSpacing: '0.1em', textTransform: 'uppercase', background: '#1a1a1a', color: '#888', padding: '4px 10px', borderRadius: 2 }}>{n}</span>
+              ))}
+            </div>
+
+            <p style={{ fontSize: '0.95rem', color: '#888', lineHeight: 1.85, marginBottom: 24 }}>{winner.f.description}</p>
+
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 20 }}>
+              {winner.f.traits.map(t => (
+                <span key={t} style={{ fontSize: '0.72rem', letterSpacing: '0.15em', textTransform: 'uppercase', color: '#c9a96e', padding: '5px 12px', border: '1px solid #3a2e1a', borderRadius: 2 }}>{t}</span>
+              ))}
+            </div>
+
+            <p style={{ fontSize: '0.78rem', color: '#444' }}>Best worn: <span style={{ color: '#c9a96e' }}>{winner.f.season}</span></p>
+
+            <div style={{ marginTop: 28, paddingTop: 24, borderTop: '1px solid #1e1e1e', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 }}>
+              <div>
+                <p style={{ fontSize: '1.5rem', color: '#e8e0d5', lineHeight: 1 }}>${winner.f.price}</p>
+                <p style={{ fontSize: '0.7rem', color: '#444', marginTop: 4 }}>{winner.f.size} · Free shipping</p>
+              </div>
+              <button className="start-btn" onClick={() => setShowModal(true)} style={{ backgroundColor: '#c9a96e', border: 'none', color: '#0d0d0d', padding: '13px 28px', borderRadius: 2, cursor: 'pointer', fontSize: '0.72rem', letterSpacing: '0.25em', textTransform: 'uppercase', fontFamily: 'Georgia, serif', fontWeight: 'bold' }}>
+                Purchase Now
+              </button>
+            </div>
+          </div>
+
+          {/* Runners-up */}
+          <p style={{ fontSize: '0.7rem', letterSpacing: '0.3em', textTransform: 'uppercase', color: '#444', textAlign: 'center', marginBottom: 18 }}>You might also explore</p>
+          <div className="runners-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 48 }}>
+            {runners.map(({ id, score, f }) => {
+              const rPct = Math.round((score / MAX_SCORE) * 100);
+              return (
+                <div key={id} style={{ background: '#0f0f0f', border: '1px solid #1e1e1e', borderRadius: 4, padding: 20 }}>
+                  <p style={{ fontSize: '0.62rem', letterSpacing: '0.2em', textTransform: 'uppercase', color: '#c9a96e', marginBottom: 4 }}>{f.house}</p>
+                  <p style={{ fontSize: '0.95rem', color: '#ccc', marginBottom: 4 }}>{f.name}</p>
+                  <p style={{ fontSize: '0.7rem', color: '#444', marginBottom: 14 }}>{f.profile}</p>
+                  <div style={{ height: 2, background: '#1e1e1e', borderRadius: 2, marginBottom: 8, overflow: 'hidden' }}>
+                    <div style={{ height: '100%', background: '#3a2e1a', width: `${rPct}%`, borderRadius: 2 }} />
+                  </div>
+                  <p style={{ fontSize: '0.7rem', color: '#444' }}>{rPct}% match</p>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Retake */}
+          <div style={{ textAlign: 'center' }}>
+            <button className="ghost-btn" onClick={onRetake} style={{ background: 'none', border: '1px solid #333', color: '#666', padding: '12px 32px', borderRadius: 2, cursor: 'pointer', fontSize: '0.72rem', letterSpacing: '0.25em', textTransform: 'uppercase', fontFamily: 'Georgia, serif' }}>
+              Retake the Survey
+            </button>
+          </div>
+        </div>
+        </>
+      );
+    }
+
+    /* ── LOGIN ─────────────────────────────────────────────────────────── */
+
+    const MicrosoftLogo = () => (
+      <svg width="16" height="16" viewBox="0 0 21 21" style={{ flexShrink: 0 }}>
+        <rect x="1"  y="1"  width="9" height="9" fill="#f25022"/>
+        <rect x="11" y="1"  width="9" height="9" fill="#7fba00"/>
+        <rect x="1"  y="11" width="9" height="9" fill="#00a4ef"/>
+        <rect x="11" y="11" width="9" height="9" fill="#ffb900"/>
+      </svg>
+    );
+
+    function Login({ onSuccess }) {
+      const [username, setUsername]   = useState('');
+      const [password, setPassword]   = useState('');
+      const [error, setError]         = useState('');
+      const [shaking, setShaking]     = useState(false);
+      const [msLoading, setMsLoading] = useState(false);
+
+      function shake(msg) {
+        setError(msg);
+        setShaking(true);
+        setTimeout(() => setShaking(false), 500);
+      }
+
+      function handleSubmit(e) {
+        e.preventDefault();
+        if (username === 'Felix' && password === 'Raasch') {
+          onSuccess();
+        } else {
+          shake('Invalid username or password.');
+        }
+      }
+
+      async function handleMicrosoft() {
+        if (!msalInstance) {
+          shake('Microsoft login is not configured yet. See the setup instructions in the file.');
+          return;
+        }
+        try {
+          setMsLoading(true);
+          setError('');
+          const result = await msalInstance.loginPopup({ scopes: ['User.Read'] });
+          if (result) onSuccess();
+        } catch (e) {
+          if (e.errorCode !== 'user_cancelled') {
+            shake('Microsoft sign-in failed. Please try again.');
+          }
+        } finally {
+          setMsLoading(false);
+        }
+      }
+
+      return (
+        <div className="fade-in" style={{ minHeight: 'calc(100vh - 81px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '40px 24px', opacity: 0 }}>
+          <div style={{ width: '100%', maxWidth: 380 }}>
+            <div style={{ textAlign: 'center', marginBottom: 40 }}>
+              <p style={{ fontSize: '0.7rem', letterSpacing: '0.35em', textTransform: 'uppercase', color: '#c9a96e', marginBottom: 12 }}>Private Access</p>
+              <h1 style={{ fontSize: '1.8rem', fontWeight: 'normal', color: '#e8e0d5' }}>Sign in</h1>
+            </div>
+
+            <div style={{ background: '#111', border: `1px solid ${shaking ? '#8b2a2a' : '#222'}`, borderRadius: 4, padding: '36px 32px', animation: shaking ? 'shake 0.45s ease' : 'none', transition: 'border-color 0.3s' }}>
+
+              {/* Microsoft button */}
+              <button
+                onClick={handleMicrosoft}
+                disabled={msLoading}
+                style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, background: '#1a1a1a', border: '1px solid #333', borderRadius: 2, padding: '12px', cursor: msLoading ? 'default' : 'pointer', fontFamily: 'Georgia, serif', fontSize: '0.82rem', color: msLoading ? '#555' : '#ccc', letterSpacing: '0.05em', marginBottom: 24, transition: 'border-color 0.2s, color 0.2s' }}
+                className="ms-btn"
+              >
+                <MicrosoftLogo />
+                {msLoading ? 'Signing in…' : 'Sign in with Microsoft'}
+              </button>
+
+              {/* Divider */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
+                <div style={{ flex: 1, height: 1, background: '#1e1e1e' }} />
+                <span style={{ fontSize: '0.65rem', letterSpacing: '0.2em', textTransform: 'uppercase', color: '#333' }}>or</span>
+                <div style={{ flex: 1, height: 1, background: '#1e1e1e' }} />
+              </div>
+
+              {/* Username / password form */}
+              <form onSubmit={handleSubmit}>
+                <div style={{ marginBottom: 20 }}>
+                  <label style={labelStyle}>Username</label>
+                  <input type="text" value={username} onChange={e => { setUsername(e.target.value); setError(''); }} autoComplete="username" style={inputStyle} className="login-input" />
+                </div>
+                <div style={{ marginBottom: 28 }}>
+                  <label style={labelStyle}>Password</label>
+                  <input type="password" value={password} onChange={e => { setPassword(e.target.value); setError(''); }} autoComplete="current-password" style={inputStyle} className="login-input" />
+                </div>
+
+                {error && (
+                  <p style={{ fontSize: '0.78rem', color: '#c0392b', marginBottom: 20, letterSpacing: '0.03em' }}>{error}</p>
+                )}
+
+                <button type="submit" className="start-btn" style={{ width: '100%', backgroundColor: '#c9a96e', border: 'none', color: '#0d0d0d', padding: '14px', borderRadius: 2, cursor: 'pointer', fontSize: '0.72rem', letterSpacing: '0.25em', textTransform: 'uppercase', fontFamily: 'Georgia, serif', fontWeight: 'bold' }}>
+                  Enter
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    const labelStyle = {
+      display: 'block', fontSize: '0.68rem', letterSpacing: '0.25em',
+      textTransform: 'uppercase', color: '#555', marginBottom: 8,
+    };
+
+    const inputStyle = {
+      width: '100%', background: '#0d0d0d', border: '1px solid #2a2a2a',
+      borderRadius: 2, padding: '11px 14px', color: '#e8e0d5',
+      fontSize: '0.95rem', fontFamily: 'Georgia, serif', outline: 'none',
+    };
+
+    /* ── APP ─────────────────────────────────────────────────────────── */
+
+    function App() {
+      const [loggedIn, setLoggedIn] = useState(false);
+      const [phase, setPhase]       = useState('intro');
+      const [scores, setScores]     = useState(null);
+
+      return (
+        <div>
+          {/* Header */}
+          <header style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '24px 32px', borderBottom: '1px solid #1a1a1a' }}>
+            <div style={{ width: 32, height: 32, border: '1px solid #c9a96e', borderRadius: 2, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.65rem', letterSpacing: '0.1em', color: '#c9a96e' }}>NP</div>
+            <p style={{ fontSize: '0.72rem', letterSpacing: '0.25em', textTransform: 'uppercase', color: '#555' }}>Niche Perfumes</p>
+            {loggedIn && (
+              <button className="ghost-btn" onClick={() => { setLoggedIn(false); setPhase('intro'); setScores(null); }} style={{ marginLeft: 'auto', background: 'none', border: 'none', color: '#444', cursor: 'pointer', fontSize: '0.68rem', letterSpacing: '0.2em', textTransform: 'uppercase', fontFamily: 'Georgia, serif' }}>
+                Sign out
+              </button>
+            )}
+          </header>
+
+          {!loggedIn && <Login onSuccess={() => setLoggedIn(true)} />}
+
+          {loggedIn && phase === 'intro'  && <Intro  onStart={() => setPhase('survey')} />}
+          {loggedIn && phase === 'survey' && <Survey onComplete={s => { setScores(s); setPhase('result'); }} />}
+          {loggedIn && phase === 'result' && <Result scores={scores} onRetake={() => { setScores(null); setPhase('intro'); }} />}
+
+          <footer style={{ textAlign: 'center', padding: 30, borderTop: '1px solid #1a1a1a', fontSize: '0.75rem', color: '#333', letterSpacing: '0.1em' }}>
+            Niche Perfumes &nbsp;·&nbsp; A guide for the discerning nose
+          </footer>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
